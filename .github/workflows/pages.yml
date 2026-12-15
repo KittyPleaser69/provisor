@@ -1,0 +1,59 @@
+# Aktualizuje statický dashboard na GitHub Pages.
+# - při každém pushi do main
+# - automaticky každých 30 minut ve všední dny (skenuje trh a publikuje nová data)
+#
+# Nastavení v repozitáři: Settings -> Pages -> Source: "GitHub Actions".
+# (Repozitář musí být veřejný, jinak GitHub Pages vyžaduje placený plán.)
+
+name: Publikovat na GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # GitHub cron je vždy v UTC a může se zpozdit. 13:00–21:00 UTC ≈ obchodní den v NY.
+    - cron: '20 13-21 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Testy
+        run: node --test tests/
+
+      - name: Sken trhu
+        run: node src/cli.js scan
+
+      - name: Statická stránka
+        run: node tools/build-static.js
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

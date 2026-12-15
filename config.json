@@ -1,0 +1,36 @@
+{
+  "universeFile": "universe.json",
+  "marketBenchmark": "SPY",
+  "historyRange": "5y",
+  "scan": {
+    "concurrency": 5
+  },
+  "recommendations": {
+    "minProbability": 0.55,
+    "maxPerSide": 12
+  },
+  "news": {
+    "maxItems": 20,
+    "halfLifeDays": 2.0,
+    "generalFeedSymbols": ["SPY"]
+  },
+  "risk": {
+    "dropThreshold": 0.02,
+    "lookbackDays": 750,
+    "regimes": 5
+  },
+  "model": {
+    "trainWindow": 200,
+    "minTrainRows": 120,
+    "l2": 0.02,
+    "learningRate": 0.2,
+    "iterations": 400,
+    "retrainEvery": 5,
+    "decisionThreshold": 0.5,
+    "transactionCostBps": 2
+  },
+  "server": {
+    "port": 8787
+  },
+  "scanIntervalMinutes": 15
+}

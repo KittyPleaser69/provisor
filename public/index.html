@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Provisor — Buffettův zpravodaj</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #14181d;
+    --panel-2: #1a1f26;
+    --line: #262d36;
+    --text: #e6e9ec;
+    --muted: #8b949e;
+    --up: #3fb950;
+    --down: #f85149;
+    --neutral: #d29922;
+    --accent: #58a6ff;
+    --tierA: #3fb950;
+    --tierB: #d29922;
+    --tierC: #6e7681;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 16px 22px 10px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; position: sticky; top: 0; background: rgba(11,13,16,.96); backdrop-filter: blur(6px); z-index: 20; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
+  h1 span { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 8px; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; font-size: 12.5px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: #1f6feb; border-color: #1f6feb; }
+  .muted { color: var(--muted); }
+  .small { font-size: 11.5px; }
+  .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--neutral); }
+
+  .progress { display: none; padding: 8px 22px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .progress.on { display: block; }
+  .pbar { height: 5px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 5px; }
+  .pbar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s ease; }
+
+  .banner { margin: 12px 22px 0; padding: 10px 12px; border-radius: 10px; background: rgba(210,153,34,.1); border: 1px solid rgba(210,153,34,.35); color: #e3c069; font-size: 12.5px; }
+  .banner.err { background: rgba(248,81,73,.1); border-color: rgba(248,81,73,.35); color: #ffb3ae; }
+
+  .briefing { margin: 14px 22px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .briefing h2 { margin: 0 0 8px; font-size: 14px; }
+  .briefing .line { font-size: 13px; margin: 3px 0; }
+  .briefing .watch { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+  .briefing .watch div { font-size: 12.5px; color: var(--muted); margin: 2px 0; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 9px; padding: 12px 22px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .stat .k { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; }
+  .stat .v { font-size: 18px; font-variant-numeric: tabular-nums; margin-top: 1px; }
+
+  section.block { padding: 6px 22px 4px; }
+  .block h2 { font-size: 14px; margin: 10px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .block h2 .hint { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+
+  .recs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .recs { grid-template-columns: 1fr; } }
+  .rec-col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .rec-col.buy { border-top: 3px solid var(--up); }
+  .rec-col.short { border-top: 3px solid var(--down); }
+  .rec-col h3 { margin: 0 0 4px; font-size: 13px; }
+  .rec-col .sub { color: var(--muted); font-size: 11px; margin-bottom: 8px; }
+  .rec { padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .rec:hover { background: rgba(88,166,255,.05); }
+  .rec:first-of-type { border-top: 0; }
+  .rec-head { display: flex; align-items: center; gap: 8px; }
+  .rec-head .sym { font-weight: 650; font-size: 14px; }
+  .rec-head .score { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+  .tier { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #0b0d10; }
+  .tier.A { background: var(--tierA); } .tier.B { background: var(--tierB); } .tier.C { background: var(--tierC); color: #e6e9ec; }
+  .rec-prob { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .rec-why { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+  .toolbar input[type=search] { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; min-width: 190px; }
+  .toolbar select { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 10px; font-size: 12px; }
+  .seg button.on { background: var(--panel-2); color: var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead th { position: sticky; top: 57px; background: var(--bg); text-align: right; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; padding: 7px 8px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; z-index: 5; }
+  thead th:first-child, thead th:nth-child(2) { text-align: left; }
+  tbody tr { border-bottom: 1px solid #1c2229; cursor: pointer; }
+  tbody tr:hover { background: rgba(88,166,255,.06); }
+  tbody td { padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tbody td:first-child, tbody td:nth-child(2) { text-align: left; }
+  .symcell { font-weight: 600; }
+  .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 5px; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
+  .pill.up { background: rgba(63,185,80,.15); color: var(--up); }
+  .pill.down { background: rgba(248,81,73,.15); color: var(--down); }
+  .table-wrap { max-height: 640px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+
+  .news-item { display: flex; gap: 9px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .news-item:first-child { border-top: 0; }
+  .news-item a { color: var(--text); text-decoration: none; }
+  .news-item a:hover { text-decoration: underline; }
+  .dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; }
+  .dot.positive { background: var(--up); } .dot.negative { background: var(--down); } .dot.neutral { background: var(--neutral); }
+  .chip { font-size: 10.5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; color: var(--muted); }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(860px, 94vw); max-height: 88vh; }
+  dialog::backdrop { background: rgba(0,0,0,.65); }
+  .dlg-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  .dlg-body { padding: 12px 18px 22px; overflow: auto; }
+  .dlg-body h3 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 18px 0 6px; }
+  .dlg-body h3:first-child { margin-top: 4px; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; }
+  .kv div { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; border-bottom: 1px dashed #222932; padding-bottom: 3px; }
+  .kv div span:first-child { color: var(--muted); }
+  ul.reasons { margin: 0; padding-left: 18px; font-size: 12.5px; }
+  ul.reasons li { margin: 3px 0; }
+  ul.reasons.good li::marker { color: var(--up); }
+  ul.reasons.bad li::marker { color: var(--down); }
+  ul.reasons.risk li::marker { color: var(--neutral); }
+  .check { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .check td { padding: 5px 6px; border-bottom: 1px solid #1c2229; text-align: left; }
+  .check td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .check .ok { color: var(--up); font-weight: 700; } .check .no { color: var(--down); font-weight: 700; } .check .na { color: var(--muted); }
+  footer { padding: 18px 22px 40px; color: var(--muted); font-size: 11.5px; border-top: 1px solid var(--line); margin-top: 18px; }
+  .spinner { display: inline-block; width: 11px; height: 11px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  a.src { color: var(--accent); text-decoration: none; }
+  a.src:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Provisor <span>Buffettův zpravodaj · lokální · bez API klíčů</span></h1>
+  <div class="controls">
+    <span class="muted small" id="stamp">načítám…</span>
+    <button id="refresh">Obnovit</button>
+  </div>
+</header>
+
+<div class="progress" id="progress">
+  <span id="progress-text">Připravuji…</span>
+  <div class="pbar"><i id="progress-bar"></i></div>
+</div>
+
+<div id="banners"></div>
+<div id="briefing"></div>
+<div class="stats" id="stats"></div>
+
+<section class="block">
+  <h2>Doporučení <span class="hint">kandidáti k vlastnímu prověření — nikoli pokyn k obchodu</span></h2>
+  <div class="recs">
+    <div class="rec-col buy"><h3>Ke koupi (long)</h3><div class="sub" id="sub-buy"></div><div id="list-buy"></div></div>
+    <div class="rec-col short"><h3>Ke shortu</h3><div class="sub" id="sub-short"></div><div id="list-short"></div></div>
+  </div>
+</section>
+
+<section class="block">
+  <h2>Všechny tituly <span class="hint" id="count-hint"></span></h2>
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Hledat symbol, název, sektor…" />
+    <div class="seg" id="typefilter">
+      <button data-type="all" class="on">Vše</button>
+      <button data-type="stock">Akcie</button>
+      <button data-type="fund">Fondy</button>
+    </div>
+    <select id="sort">
+      <option value="prob">Podle pravděpodobnosti</option>
+      <option value="change">Podle změny 1D</option>
+      <option value="risk">Podle rizika pádu</option>
+      <option value="buffett">Podle Buffettova skóre</option>
+      <option value="symbol">Podle abecedy</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th><th>Název / sektor</th><th>Cena</th><th>1D</th>
+          <th>Směr</th><th>P(růst)</th><th>P(pád ≥2 %)</th><th>Buffett</th><th>Přesnost</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="block">
+  <h2>Zpravodaj <span class="hint">nejčerstvější titulky ze všech sledovaných titulů · v původním jazyce zdroje</span></h2>
+  <div class="rec-col" id="news"></div>
+</section>
+
+<footer id="foot"></footer>
+
+<dialog id="detail"><div class="dlg-head"><div id="dlg-title" style="flex:1"></div><button id="dlg-close">Zavřít</button></div><div class="dlg-body" id="dlg-body"></div></dialog>
+
+<script>
+const state = { data: null, type: "all", sort: "prob", q: "" };
+const $ = (id) => document.getElementById(id);
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nf = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : v.toLocaleString("cs-CZ", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const pct = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : nf(v * 100, d) + " %");
+const spct = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : (v > 0 ? "+" : "") + nf(v * 100, d) + " %");
+const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "muted");
+const dirCs = (d) => (d === "up" ? "růst" : "pokles");
+const sensCs = (l) => (l === "positive" ? "pozitivní" : l === "negative" ? "negativní" : "neutrální");
+const timeCs = (iso) => { if (!iso) return ""; const t = Date.parse(iso); if (!Number.isFinite(t)) return ""; const m = Math.round((Date.now() - t) / 60000); if (m < 1) return "právě teď"; if (m < 60) return `před ${m} min`; const h = Math.round(m / 60); if (h < 24) return `před ${h} h`; return `před ${Math.round(h / 24)} d`; };
+
+function showProgress(done, total, label) {
+  $("progress").classList.add("on");
+  $("progress-text").textContent = label || `Skenuji ${done}/${total} titulů…`;
+  $("progress-bar").style.width = total ? `${Math.round((done / total) * 100)}%` : "10%";
+}
+function hideProgress() { $("progress").classList.remove("on"); }
+
+async function api(path) {
+  // Statická verze (GitHub Pages) nemá server – data jsou vložená přímo ve stránce.
+  const embedded = window.__PROVISOR_DATA__;
+  if (embedded) {
+    if (path.startsWith("/api/last") || path.startsWith("/api/scan")) {
+      return { ok: true, status: 200, body: path.startsWith("/api/scan") ? { running: false, hasResult: true, data: embedded } : embedded };
+    }
+    if (path.startsWith("/api/status")) {
+      return { ok: true, status: 200, body: { running: false, done: 0, total: 0, hasResult: true, generatedAt: embedded.summary?.generatedAt } };
+    }
+  }
+  const r = await fetch(path, { cache: "no-store" });
+  const body = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, body };
+}
+
+async function boot(force = false) {
+  const btn = $("refresh");
+  const staticMode = Boolean(window.__PROVISOR_DATA__);
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Obnovuji';
+  if (staticMode) {
+    btn.style.display = "none";
+  }
+  try {
+    if (!state.data) {
+      const last = await api("/api/last");
+      if (last.ok && last.body.summary) { state.data = last.body; render(); }
+    }
+    const scan = await api("/api/scan" + (force ? "?force=1" : ""));
+    if (scan.body && scan.body.running) {
+      showProgress(scan.body.done || 0, scan.body.total || 0);
+      await poll();
+    } else if (scan.body && scan.body.data) {
+      state.data = scan.body.data;
+      render();
+      hideProgress();
+    } else if (scan.body && scan.body.hasResult && state.data) {
+      hideProgress();
+    } else {
+      await poll();
+    }
+    if (scan.status === 202) await poll();
+  } catch (e) {
+    $("banners").innerHTML = `<div class="banner err">Načtení selhalo: ${esc(e.message)}. Je server spuštěný? (<code>start-dashboard.cmd</code>)</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Obnovit";
+  }
+}
+
+async function poll() {
+  for (let i = 0; i < 600; i++) {
+    const st = await api("/api/status");
+    const b = st.body || {};
+    if (b.running) {
+      showProgress(b.done, b.total);
+      await new Promise((r) => setTimeout(r, 1500));
+      continue;
+    }
+    if (b.error) { hideProgress(); $("banners").innerHTML = `<div class="banner err">Sken selhal: ${esc(b.error)}</div>`; return; }
+    const last = await api("/api/last");
+    if (last.ok && last.body.summary) { state.data = last.body; render(); }
+    hideProgress();
+    return;
+  }
+  hideProgress();
+}
+
+function render() {
+  const d = state.data;
+  if (!d) return;
+  const s = d.summary;
+  $("stamp").textContent = `${s.analyzed}/${s.symbols} titulů · ${new Date(s.generatedAt).toLocaleString("cs-CZ")}`;
+
+  const banners = [];
+  if (window.__PROVISOR_DATA__) {
+    const g = d.summary?.generatedAt;
+    banners.push(`<div class="banner">Statická verze (GitHub Pages) – data se obnovují automaticky. Poslední sken: ${esc(g ? new Date(g).toLocaleString("cs-CZ") : "–")}. Živý sken běží jen na vašem počítači.</div>`);
+  }
+  if (d.recommendations && d.recommendations.warning) banners.push(`<div class="banner">${esc(d.recommendations.warning)}</div>`);
+  const failed = d.results.filter((r) => r.error);
+  if (failed.length) banners.push(`<div class="banner err">${failed.length} titulů se nepodařilo načíst: ${failed.slice(0, 6).map((r) => esc(r.symbol)).join(", ")}${failed.length > 6 ? "…" : ""}</div>`);
+  $("banners").innerHTML = banners.join("");
+
+  renderBriefing(d.briefing);
+  renderStats(s);
+  renderRecs(d.recommendations);
+  renderTable();
+  renderNews(d.briefing);
+  $("foot").innerHTML = `${esc(d.disclaimer)}<br><span class="small">Model: L2 logistická regrese se 14 technickými faktory, přeučování po dávkách bez náhledu do budoucnosti. Sentiment titulků je nevalidovaný nadstavbový signál. Fundamenty a ceny: Yahoo Finance (veřejné endpointy, bez klíče). Riziko pádu: empirická četnost z vlastní historie.</span>`;
+}
+
+function renderBriefing(b) {
+  if (!b) return;
+  const lines = b.lines.map((l) => `<div class="line">• ${esc(l.text)}</div>`).join("");
+  const watch = b.watch.length ? `<div class="watch"><div class="small muted" style="text-transform:uppercase;letter-spacing:.5px">Co dnes sledovat</div>${b.watch.map((w) => `<div>– ${esc(w)}</div>`).join("")}</div>` : "";
+  $("briefing").innerHTML = `<div class="briefing"><h2>${esc(b.title)} · ${new Date(b.generatedAt).toLocaleDateString("cs-CZ")}</h2>${lines}${watch}</div>`;
+}
+
+function renderStats(s) {
+  const item = (k, v, c = "") => `<div class="stat"><div class="k">${esc(k)}</div><div class="v ${c}">${v}</div></div>`;
+  $("stats").innerHTML = [
+    item("Titulů", `${s.analyzed}/${s.symbols}`),
+    item("Akcie / fondy", `${s.stocks} / ${s.funds}`),
+    item("Býčí", s.bullish, "up"),
+    item("Medvědí", s.bearish, "down"),
+    item("Ø jistota", pct(s.averageConfidence)),
+    item("Ø přesnost", pct(s.averageBacktestAccuracy)),
+    item("Ø převaha", pct(s.averageBacktestEdge), cls(s.averageBacktestEdge)),
+    item("Ø riziko pádu", pct(s.averageBigDrop)),
+  ].join("");
+}
+
+function recCard(c, side) {
+  return `<div class="rec" data-sym="${esc(c.symbol)}">
+    <div class="rec-head"><span class="sym">${esc(c.symbol)}</span><span class="tier ${c.tier}" title="Třída signálu">${c.tier}</span>
+      <span class="muted small">${esc(c.sector || "")}</span><span class="score">skóre ${c.score}</span></div>
+    <div class="rec-prob ${side === "buy" ? "up" : "down"}">P(${side === "buy" ? "růst" : "pád"}) ${pct(c.probability)}</div>
+    <div class="rec-why">${esc(c.why[0] || "—")}</div>
+  </div>`;
+}
+
+function renderRecs(rec) {
+  if (!rec) return;
+  $("sub-buy").textContent = `P(růst) ≥ ${pct(rec.threshold, 0)} · seřazeno podle skóre`;
+  $("sub-short").textContent = `P(pád) ≥ ${pct(rec.threshold, 0)} · seřazeno podle skóre`;
+  $("list-buy").innerHTML = rec.buy.length ? rec.buy.map((c) => recCard(c, "buy")).join("") : '<div class="muted small">Žádný kandidát nad prahem.</div>';
+  $("list-short").innerHTML = rec.short.length ? rec.short.map((c) => recCard(c, "short")).join("") : '<div class="muted small">Žádný kandidát nad prahem.</div>';
+  document.querySelectorAll(".rec").forEach((el) => el.addEventListener("click", () => openDetail(el.dataset.sym)));
+}
+
+function rows() {
+  const d = state.data;
+  if (!d) return [];
+  let list = d.results.filter((r) => !r.error);
+  if (state.type !== "all") list = list.filter((r) => r.type === state.type);
+  if (state.q) {
+    const q = state.q.toLowerCase();
+    list = list.filter((r) => `${r.symbol} ${r.name} ${r.sector || ""}`.toLowerCase().includes(q));
+  }
+  const cmp = {
+    prob: (a, b) => b.prediction.probability - a.prediction.probability,
+    change: (a, b) => (b.snapshot.change1dPct ?? 0) - (a.snapshot.change1dPct ?? 0),
+    risk: (a, b) => (b.tail?.probBigDrop ?? 0) - (a.tail?.probBigDrop ?? 0),
+    buffett: (a, b) => (b.buffett?.score ?? -1) - (a.buffett?.score ?? -1),
+    symbol: (a, b) => a.symbol.localeCompare(b.symbol),
+  }[state.sort];
+  return list.sort(cmp);
+}
+
+function renderTable() {
+  const list = rows();
+  $("count-hint").textContent = `${list.length} z ${state.data.summary.symbols} titulů`;
+  $("tbody").innerHTML = list.map((r) => {
+    const p = r.prediction, ch = r.snapshot.change1dPct ?? 0, bs = r.buffett?.score;
+    return `<tr data-sym="${esc(r.symbol)}">
+      <td class="symcell">${esc(r.symbol)}<span class="tag">${r.type === "fund" ? "ETF" : "akcie"}</span></td>
+      <td><div>${esc(r.name)}</div><div class="muted small">${esc(r.sector || "")}</div></td>
+      <td>${nf(r.price, 2)} <span class="muted small">${esc(r.currency)}</span></td>
+      <td class="${cls(ch)}">${spct(ch / 100)}</td>
+      <td><span class="pill ${p.direction}">${dirCs(p.direction)}</span></td>
+      <td class="${p.probability >= 0.5 ? "up" : "down"}">${pct(p.probability)}</td>
+      <td class="${(r.tail?.probBigDrop ?? 0) > 0.1 ? "warn" : "muted"}">${r.tail ? pct(r.tail.probBigDrop) : "–"}</td>
+      <td>${bs === null || bs === undefined ? "–" : `${bs}`}</td>
+      <td class="muted">${pct(r.backtest?.metrics?.accuracy)}</td>
+    </tr>`;
+  }).join("");
+  document.querySelectorAll("#tbody tr").forEach((tr) => tr.addEventListener("click", () => openDetail(tr.dataset.sym)));
+}
+
+function renderNews(b) {
+  if (!b || !b.news.length) { $("news").innerHTML = '<div class="muted small">Zatím žádné titulky.</div>'; return; }
+  $("news").innerHTML = b.news.slice(0, 24).map((h) => `<div class="news-item">
+    <span class="dot ${h.label}"></span>
+    <div style="flex:1"><a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>
+      <div class="muted small">${esc(h.symbol)} · ${timeCs(h.publishedAt)} · ${sensCs(h.label)}</div></div>
+    <span class="chip">${nf(h.score, 2)}</span>
+  </div>`).join("");
+}
+
+function openDetail(symbol) {
+  const d = state.data;
+  const r = d && d.results.find((x) => x.symbol === symbol && !x.error);
+  if (!r) return;
+  const p = r.prediction, b = r.buffett, t = r.tail, m = r.backtest?.metrics || {};
+  const head = `<div><div style="font-size:19px;font-weight:700">${esc(r.symbol)} <span class="muted" style="font-size:13px;font-weight:400">${esc(r.name)}</span></div>
+    <div class="muted small">${r.type === "fund" ? "fond / ETF" : "akcie"} · ${esc(r.sector || "")} · ${nf(r.price, 2)} ${esc(r.currency)} · k ${esc(r.asOf)}</div></div>`;
+
+  const reasons = (title, arr, k) => arr && arr.length ? `<h3>${title}</h3><ul class="reasons ${k}">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+
+  const check = b && b.items && b.items.length
+    ? `<h3>${b.kind === "fund" ? "Kvalita fondu" : "Buffettův kontrolní seznam"} — ${b.score ?? "–"}/100, ${esc(b.rating)}</h3>
+       <table class="check">${b.items.map((i) => `<tr>
+         <td class="${i.pass === true ? "ok" : i.pass === false ? "no" : "na"}">${i.pass === true ? "✓" : i.pass === false ? "✗" : "·"}</td>
+         <td>${esc(i.label)}${i.note ? `<div class="muted small">${esc(i.note)}</div>` : ""}</td>
+         <td class="n">${esc(i.value)}</td><td class="n muted">${esc(i.threshold)}</td><td class="n muted">${i.weight}</td>
+       </tr>`).join("")}</table>
+       <div class="muted small" style="margin-top:6px">${esc(b.verdict)} ${esc(b.note || "")}</div>`
+    : "";
+
+  const news = (r.news?.headlines || []).slice(0, 6).map((h) => `<div class="news-item"><span class="dot ${h.label}"></span>
+      <div style="flex:1"><a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>
+      <div class="muted small">${timeCs(h.publishedAt)} · ${sensCs(h.label)}</div></div></div>`).join("");
+
+  const sources = (r.sources || []).map((s) => s.url
+    ? `<div class="small"><a class="src" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></div>`
+    : `<div class="small muted">${esc(s.label)}</div>`).join("");
+
+  $("dlg-title").innerHTML = head;
+  $("dlg-body").innerHTML = `
+    <div class="kv" style="margin-top:10px">
+      <div><span>P(růst)</span><b class="${p.probability >= 0.5 ? "up" : "down"}">${pct(p.probability)}</b></div>
+      <div><span>P(pád)</span><b class="${p.probability >= 0.5 ? "down" : "up"}">${pct(1 - p.probability)}</b></div>
+      <div><span>Jistota</span><b>${pct(p.confidence)}</b></div>
+      <div><span>Směr</span><b>${dirCs(p.direction)}</b></div>
+      <div><span>P(pád ≥ 2 %)</span><b>${t ? pct(t.probBigDrop) : "–"}</b></div>
+      <div><span>P(růst ≥ 2 %)</span><b>${t ? pct(t.probBigRise) : "–"}</b></div>
+      <div><span>Volatilita (ATR)</span><b>${pct(r.snapshot.atrPct)}</b></div>
+      <div><span>RSI14</span><b>${nf(r.snapshot.rsi14, 0)}</b></div>
+      <div><span>Trend</span><b>${r.snapshot.trend === "up" ? "rostoucí" : r.snapshot.trend === "down" ? "klesající" : "nejasný"}</b></div>
+      <div><span>Sentiment titulků</span><b>${sensCs(r.news.label)} (${nf(r.news.score, 2)})</b></div>
+    </div>
+    ${reasons("Pro růst", r.reasons.pro, "good")}
+    ${reasons("Proti růstu", r.reasons.proti, "bad")}
+    ${reasons("Rizika", r.reasons.rizika, "risk")}
+    ${check}
+    <h3>Validace modelu (walk-forward)</h3>
+    <div class="kv">
+      <div><span>Přesnost</span><b>${pct(m.accuracy)}</b></div>
+      <div><span>Základ (většinová třída)</span><b>${pct(m.baseRate)}</b></div>
+      <div><span>Převaha nad základem</span><b class="${cls(m.edgeVsMajority)}">${pct(m.edgeVsMajority)}</b></div>
+      <div><span>AUC</span><b>${m.auc ?? "–"}</b></div>
+      <div><span>Brier</span><b>${m.brier ?? "–"}</b></div>
+      <div><span>Strategie vs. buy&hold</span><b>${pct(m.strategyReturn)} / ${pct(m.buyHoldReturn)}</b></div>
+      <div><span>Max. propad</span><b>${pct(m.maxDrawdown)}</b></div>
+      <div><span>Období</span><b>${esc(r.backtest.from)} → ${esc(r.backtest.to)} (n=${r.backtest.n})</b></div>
+    </div>
+    ${news ? `<h3>Titulky</h3>${news}` : ""}
+    <h3>Zdroje dat</h3>${sources}
+  `;
+  $("detail").showModal();
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#typefilter button");
+  if (b) {
+    state.type = b.dataset.type;
+    document.querySelectorAll("#typefilter button").forEach((x) => x.classList.toggle("on", x === b));
+    renderTable();
+  }
+});
+$("q").addEventListener("input", (e) => { state.q = e.target.value; renderTable(); });
+$("sort").addEventListener("change", (e) => { state.sort = e.target.value; renderTable(); });
+$("refresh").addEventListener("click", () => boot(true));
+$("dlg-close").addEventListener("click", () => $("detail").close());
+
+boot(false);
+setInterval(() => boot(false), 10 * 60 * 1000);
+</script>
+</body>
+</html>
