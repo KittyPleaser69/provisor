@@ -164,6 +164,11 @@
       <button data-type="stock">Akcie</button>
       <button data-type="fund">Fondy</button>
     </div>
+    <div class="seg" id="marketfilter">
+      <button data-market="all" class="on">Všechny trhy</button>
+      <button data-market="us">US</button>
+      <button data-market="cz">Český trh</button>
+    </div>
     <select id="sort">
       <option value="prob">Podle pravděpodobnosti</option>
       <option value="change">Podle změny 1D</option>
@@ -195,7 +200,7 @@
 <dialog id="detail"><div class="dlg-head"><div id="dlg-title" style="flex:1"></div><button id="dlg-close">Zavřít</button></div><div class="dlg-body" id="dlg-body"></div></dialog>
 
 <script>
-const state = { data: null, type: "all", sort: "prob", q: "" };
+const state = { data: null, type: "all", market: "all", sort: "prob", q: "" };
 const $ = (id) => document.getElementById(id);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -319,6 +324,7 @@ function renderStats(s) {
   $("stats").innerHTML = [
     item("Titulů", `${s.analyzed}/${s.symbols}`),
     item("Akcie / fondy", `${s.stocks} / ${s.funds}`),
+    item("Český trh", s.czech ?? 0),
     item("Býčí", s.bullish, "up"),
     item("Medvědí", s.bearish, "down"),
     item("Ø jistota", pct(s.averageConfidence)),
@@ -331,6 +337,7 @@ function renderStats(s) {
 function recCard(c, side) {
   return `<div class="rec" data-sym="${esc(c.symbol)}">
     <div class="rec-head"><span class="sym">${esc(c.symbol)}</span><span class="tier ${c.tier}" title="Třída signálu">${c.tier}</span>
+      ${c.market === "cz" ? '<span class="tag">CZ</span>' : ""}
       <span class="muted small">${esc(c.sector || "")}</span><span class="score">skóre ${c.score}</span></div>
     <div class="rec-prob ${side === "buy" ? "up" : "down"}">P(${side === "buy" ? "růst" : "pád"}) ${pct(c.probability)}</div>
     <div class="rec-why">${esc(c.why[0] || "—")}</div>
@@ -351,6 +358,7 @@ function rows() {
   if (!d) return [];
   let list = d.results.filter((r) => !r.error);
   if (state.type !== "all") list = list.filter((r) => r.type === state.type);
+  if (state.market !== "all") list = list.filter((r) => (r.market ?? "us") === state.market);
   if (state.q) {
     const q = state.q.toLowerCase();
     list = list.filter((r) => `${r.symbol} ${r.name} ${r.sector || ""}`.toLowerCase().includes(q));
@@ -371,7 +379,7 @@ function renderTable() {
   $("tbody").innerHTML = list.map((r) => {
     const p = r.prediction, ch = r.snapshot.change1dPct ?? 0, bs = r.buffett?.score;
     return `<tr data-sym="${esc(r.symbol)}">
-      <td class="symcell">${esc(r.symbol)}<span class="tag">${r.type === "fund" ? "ETF" : "akcie"}</span></td>
+      <td class="symcell">${esc(r.symbol)}<span class="tag">${r.type === "fund" ? "ETF" : "akcie"}</span>${r.market === "cz" ? '<span class="tag">CZ</span>' : ""}</td>
       <td><div>${esc(r.name)}</div><div class="muted small">${esc(r.sector || "")}</div></td>
       <td>${nf(r.price, 2)} <span class="muted small">${esc(r.currency)}</span></td>
       <td class="${cls(ch)}">${spct(ch / 100)}</td>
@@ -390,7 +398,7 @@ function renderNews(b) {
   $("news").innerHTML = b.news.slice(0, 24).map((h) => `<div class="news-item">
     <span class="dot ${h.label}"></span>
     <div style="flex:1"><a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>
-      <div class="muted small">${esc(h.symbol)} · ${timeCs(h.publishedAt)} · ${sensCs(h.label)}</div></div>
+      <div class="muted small">${h.symbol === "CZ" ? "Český trh" : esc(h.symbol)} · ${timeCs(h.publishedAt)} · ${sensCs(h.label)}${h.source ? " · " + esc(h.source) : ""}</div></div>
     <span class="chip">${nf(h.score, 2)}</span>
   </div>`).join("");
 }
@@ -417,7 +425,7 @@ function openDetail(symbol) {
 
   const news = (r.news?.headlines || []).slice(0, 6).map((h) => `<div class="news-item"><span class="dot ${h.label}"></span>
       <div style="flex:1"><a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>
-      <div class="muted small">${timeCs(h.publishedAt)} · ${sensCs(h.label)}</div></div></div>`).join("");
+      <div class="muted small">${timeCs(h.publishedAt)} · ${sensCs(h.label)}${h.source ? " · " + esc(h.source) : ""}</div></div></div>`).join("");
 
   const sources = (r.sources || []).map((s) => s.url
     ? `<div class="small"><a class="src" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></div>`
@@ -459,12 +467,17 @@ function openDetail(symbol) {
 }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("#typefilter button");
-  if (b) {
+  const b = e.target.closest("#typefilter button, #marketfilter button");
+  if (!b) return;
+  if (b.dataset.type !== undefined) {
     state.type = b.dataset.type;
     document.querySelectorAll("#typefilter button").forEach((x) => x.classList.toggle("on", x === b));
-    renderTable();
   }
+  if (b.dataset.market !== undefined) {
+    state.market = b.dataset.market;
+    document.querySelectorAll("#marketfilter button").forEach((x) => x.classList.toggle("on", x === b));
+  }
+  renderTable();
 });
 $("q").addEventListener("input", (e) => { state.q = e.target.value; renderTable(); });
 $("sort").addEventListener("change", (e) => { state.sort = e.target.value; renderTable(); });

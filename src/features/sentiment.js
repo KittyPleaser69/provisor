@@ -39,8 +39,19 @@ const LEXICON = [
   ['price target cut', -2.2], ['price target lowered', -2.2], ['downgrades', -2.2],
 ];
 
-const NEGATORS = ['not', 'no', 'never', 'without', 'denies', 'denied', 'unlikely', 'fails', 'failed', 'cannot', 'barely'];
-const INTENSIFIERS = ['sharply', 'massive', 'massively', 'surges', 'plunges', 'record', 'significantly', 'steep', 'steeply', 'huge', 'dramatically'];
+// České kmeny: anglický slovník české titulky neohodnotí.
+// Párování je kmen + max. 3 písmena kvůli skloňování (zisk, zisku, zisky…).
+const CZECH_STEMS = [
+  ['rust', 2], ['roste', 1.8], ['vzrost', 1.6], ['zisk', 1.6], ['rekord', 2], ['navys', 1.6],
+  ['prekona', 2], ['uspel', 1.6], ['posil', 1.5], ['akvizic', 1], ['dividend', 1], ['odkup', 1.2],
+  ['propad', -2.4], ['pokles', -2], ['kles', -1.8], ['ztrat', -2], ['varov', -2], ['pokut', -2],
+  ['zalob', -1.8], ['odstoup', -1.4], ['propoust', -1.8], ['bankrot', -2.8], ['krize', -2],
+  ['sniz', -1.5], ['odpis', -1.6], ['pad', -1.6], ['hroz', -1.2], ['obava', -1.2], ['rizik', -0.8],
+  ['inflac', -0.6], ['zdraz', -0.8],
+];
+
+const NEGATORS = ['not', 'no', 'never', 'without', 'denies', 'denied', 'unlikely', 'fails', 'failed', 'cannot', 'barely', 'ne', 'bez', 'neni', 'zadny', 'zadna', 'zadne'];
+const INTENSIFIERS = ['sharply', 'massive', 'massively', 'surges', 'plunges', 'record', 'significantly', 'steep', 'steeply', 'huge', 'dramatically', 'vyrazne', 'prudce', 'ostre', 'rekordne', 'vyrazny'];
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -51,6 +62,9 @@ function normalizeText(text) {
   return (
     ' ' +
     String(text)
+      // Diakritiku převedeme na základní písmena, aby fungovaly i české výrazy.
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9%$.\-\s]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -76,6 +90,21 @@ export function scoreText(text) {
       hits.push({ term, weight: Number(weight.toFixed(2)) });
     }
   }
+
+  // České kmeny se skloňováním (zisk / zisku / zisky).
+  for (const [stem, base] of CZECH_STEMS) {
+    const re = new RegExp(`\\b${stem}[a-z]{0,3}\\b`, 'g');
+    let m;
+    while ((m = re.exec(t)) !== null) {
+      const before = t.slice(Math.max(0, m.index - 32), m.index);
+      let weight = base;
+      if (NEGATORS.some((neg) => new RegExp(`\\b${neg}\\b[^.]*$`).test(before))) weight *= -0.85;
+      if (INTENSIFIERS.some((it) => new RegExp(`\\b${it}\\b[^.]*$`).test(before))) weight *= 1.35;
+      total += weight;
+      hits.push({ term: stem, weight: Number(weight.toFixed(2)) });
+    }
+  }
+
   return { score: Math.tanh(total / 4), raw: Number(total.toFixed(2)), hits };
 }
 
@@ -121,6 +150,7 @@ export function aggregateSentiment(items, { halfLifeDays = 2, now = Date.now() }
         title: s.title,
         link: s.link,
         publishedAt: s.publishedAt,
+        source: s.source ?? null,
         score: Number(s.score.toFixed(3)),
         label: s.score > 0.08 ? 'positive' : s.score < -0.08 ? 'negative' : 'neutral',
       })),

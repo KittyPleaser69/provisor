@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getChart, getNews } from './data/yahoo.js';
+import { getCzechNews, matchesAliases } from './data/czechNews.js';
 import { buildFeatureRows, describeLatest, FEATURE_NAMES } from './features/technical.js';
 import { aggregateSentiment } from './features/sentiment.js';
 import { safeFundamentals } from './features/fundamentals.js';
@@ -30,24 +31,28 @@ export async function loadConfig() {
 }
 
 export async function loadUniverse(cfg) {
+  const base = [];
   if (cfg.universeFile) {
     const raw = await fs.readFile(path.join(ROOT, cfg.universeFile), 'utf8');
     const u = JSON.parse(raw);
-    return [
-      ...(u.stocks ?? []).map((s) => ({ symbol: s.symbol, type: 'stock', sector: s.sector ?? null })),
-      ...(u.funds ?? []).map((s) => ({ symbol: s.symbol, type: 'fund', sector: s.sector ?? null })),
-    ];
+    base.push(
+      ...(u.stocks ?? []).map((s) => ({ symbol: s.symbol, type: 'stock', sector: s.sector ?? null, market: 'us' })),
+      ...(u.funds ?? []).map((s) => ({ symbol: s.symbol, type: 'fund', sector: s.sector ?? null, market: 'us' })),
+      ...(u.czechStocks ?? []).map((s) => ({ symbol: s.symbol, type: 'stock', sector: s.sector ?? null, market: 'cz', aliases: s.aliases ?? [] })),
+      ...(u.czechFunds ?? []).map((s) => ({ symbol: s.symbol, type: 'fund', sector: s.sector ?? null, market: 'cz', aliases: s.aliases ?? [] })),
+    );
+    return base;
   }
   return [
-    ...(cfg.stocks ?? cfg.watchlist ?? []).map((symbol) => ({ symbol, type: 'stock', sector: null })),
-    ...(cfg.funds ?? []).map((symbol) => ({ symbol, type: 'fund', sector: null })),
+    ...(cfg.stocks ?? cfg.watchlist ?? []).map((symbol) => ({ symbol, type: 'stock', sector: null, market: 'us' })),
+    ...(cfg.funds ?? []).map((symbol) => ({ symbol, type: 'fund', sector: null, market: 'us' })),
   ];
 }
 
 const logit = (p) => Math.log(p / (1 - p));
 
-function sourcesFor(symbol, fundamentals) {
-  return [
+function sourcesFor(symbol, fundamentals, market = 'us') {
+  const list = [
     { label: 'Yahoo Finance – historie cen', url: `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/history` },
     {
       label: fundamentals
@@ -63,14 +68,28 @@ function sourcesFor(symbol, fundamentals) {
     { label: 'Model: logistická regrese se 14 technickými faktory (vlastní walk-forward validace)', url: null },
     { label: 'Riziko pádu: empirická četnost z vlastní cenové historie', url: null },
   ];
+  if (market === 'cz') {
+    list.push({
+      label: 'České noviny (RSS): Ekonomický deník, E15, iRozhlas, CzechCrunch, Seznam Zprávy',
+      url: 'https://www.e15.cz/',
+    });
+  }
+  return list;
 }
 
-export async function analyzeSymbol(symbol, cfg, { type = 'stock', sector = null } = {}) {
+export async function analyzeSymbol(symbol, cfg, { type = 'stock', sector = null, market = 'us', aliases = [], extraNews = [] } = {}) {
   const [chart, news, fundamentals] = await Promise.all([
     getChart(symbol, { range: cfg.historyRange }),
     getNews(symbol, { ttlMs: 15 * 60 * 1000 }).catch(() => []),
     type === 'stock' ? safeFundamentals(symbol) : Promise.resolve(null),
   ]);
+
+  // České noviny se k titulu přiřadí podle názvů firmy (aliases).
+  const czechRelevant = market === 'cz' ? extraNews.filter((it) => matchesAliases(it, aliases)) : [];
+  // Yahoo RSS u .PR titulů často vrací nesouvisející články – u českých titulů
+  // proto ponecháme jen ty, které firmu opravdu zmiňují.
+  const yahooNews = market === 'cz' && aliases.length ? news.filter((it) => matchesAliases(it, aliases)) : news;
+  const allNews = [...yahooNews, ...czechRelevant];
 
   const rows = buildFeatureRows(chart.bars);
   const labelled = rows.filter((r) => r.y !== null);
@@ -89,7 +108,7 @@ export async function analyzeSymbol(symbol, cfg, { type = 'stock', sector = null
   const technicalProb = predictOne(model, latest.x);
   const contribs = featureContributions(model, latest.x);
 
-  const sentiment = aggregateSentiment(news, {
+  const sentiment = aggregateSentiment(allNews, {
     halfLifeDays: cfg.news?.halfLifeDays ?? 2,
     now: Date.now(),
   });
@@ -105,7 +124,7 @@ export async function analyzeSymbol(symbol, cfg, { type = 'stock', sector = null
     regimes: cfg.risk?.regimes ?? 5,
   });
 
-  const buffett = buffettProfile({ type, fundamentals, bars: chart.bars });
+  const buffett = buffettProfile({ type, fundamentals, bars: chart.bars, currency: chart.currency });
   const snapshot = describeLatest(chart.bars);
 
   const reasons = buildReasons({ x: latest.x, contributions: contribs, snapshot, news: sentiment, tail });
@@ -116,6 +135,7 @@ export async function analyzeSymbol(symbol, cfg, { type = 'stock', sector = null
   return {
     symbol,
     type,
+    market,
     sector: sector ?? fundamentals?.sector ?? null,
     fundamentalSector: fundamentals?.sector ?? null,
     name: chart.longName,
@@ -162,7 +182,7 @@ export async function analyzeSymbol(symbol, cfg, { type = 'stock', sector = null
       metrics: backtest.metrics,
       calibration: backtest.calibration,
     },
-    sources: sourcesFor(symbol, fundamentals),
+    sources: sourcesFor(symbol, fundamentals, market),
     generatedAt: new Date().toISOString(),
   };
 }
@@ -181,6 +201,8 @@ function buildSummary(results, universe) {
     failed: results.length - ok.length,
     stocks: ok.filter((r) => r.type === 'stock').length,
     funds: ok.filter((r) => r.type === 'fund').length,
+    czech: ok.filter((r) => r.market === 'cz').length,
+    us: ok.filter((r) => r.market !== 'cz').length,
     bullish: ok.filter((r) => r.prediction.direction === 'up').length,
     bearish: ok.filter((r) => r.prediction.direction === 'down').length,
     averageConfidence: ok.length
@@ -205,12 +227,22 @@ export async function scan(cfg = null, { onProgress } = {}) {
   const universe = await loadUniverse(config);
   const concurrency = config.scan?.concurrency ?? 4;
 
+  // České noviny stáhneme jednou pro celý sken, ne pro každý titul zvlášť.
+  const czCfg = config.czechNews || {};
+  const czechNews =
+    czCfg.enabled !== false && czCfg.feeds?.length
+      ? await getCzechNews(czCfg.feeds, {
+          ttlMs: (czCfg.ttlMinutes ?? 30) * 60000,
+          maxAgeDays: czCfg.maxAgeDays ?? 14,
+        }).catch(() => [])
+      : [];
+
   let done = 0;
   const results = await mapLimit(universe, concurrency, async (entry) => {
     try {
-      return await analyzeSymbol(entry.symbol, config, entry);
+      return await analyzeSymbol(entry.symbol, config, { ...entry, extraNews: czechNews });
     } catch (e) {
-      return { symbol: entry.symbol, type: entry.type, sector: entry.sector, error: e.message };
+      return { symbol: entry.symbol, type: entry.type, market: entry.market, sector: entry.sector, error: e.message };
     } finally {
       done++;
       onProgress?.({ done, total: universe.length });
@@ -223,6 +255,7 @@ export async function scan(cfg = null, { onProgress } = {}) {
     summary,
     generatedAt: summary.generatedAt,
     benchmarkSymbol: config.marketBenchmark,
+    czechNews,
   });
   const recommendations = buildRecommendations(results, config.recommendations ?? {});
 

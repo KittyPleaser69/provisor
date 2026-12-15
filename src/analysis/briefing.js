@@ -2,8 +2,9 @@
 // signály, rizika, Buffettův výběr a nejčerstvější titulky.
 
 import { num, pct, signedPct, directionCs, sentimentCs } from './czech.js';
+import { scoreText } from '../features/sentiment.js';
 
-function dedupeNews(results, limit = 30) {
+function dedupeNews(results, extra = [], limit = 30) {
   const seen = new Set();
   const out = [];
   for (const r of results) {
@@ -15,12 +16,23 @@ function dedupeNews(results, limit = 30) {
       out.push({ ...h, symbol: r.symbol });
     }
   }
+  for (const h of extra) {
+    const key = (h.title || '').toLowerCase().slice(0, 80);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    let label = h.label;
+    if (!label) {
+      const s = scoreText(`${h.title}. ${h.summary || ''}`).score;
+      label = s > 0.08 ? 'positive' : s < -0.08 ? 'negative' : 'neutral';
+    }
+    out.push({ ...h, symbol: h.symbol ?? 'CZ', label });
+  }
   return out
     .sort((a, b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0))
     .slice(0, limit);
 }
 
-export function buildBriefing({ results, summary, generatedAt, benchmarkSymbol }) {
+export function buildBriefing({ results, summary, generatedAt, benchmarkSymbol, czechNews = [] }) {
   const ok = results.filter((r) => !r.error);
   const lines = [];
 
@@ -34,6 +46,18 @@ export function buildBriefing({ results, summary, generatedAt, benchmarkSymbol }
       kind: 'market',
       text: `Trh: ${bench.symbol} ${signedPct((bench.snapshot.change1dPct ?? 0) / 100)} za poslední seanci, ` +
         `${breadth} % sledovaných titulů roste.`,
+    });
+  }
+
+  // Český trh: index PX Yahoo neposkytuje, proto jde o průměr sledovaných titulů.
+  const cz = ok.filter((r) => r.market === 'cz');
+  if (cz.length) {
+    const avg = cz.reduce((s, r) => s + (r.snapshot?.change1dPct ?? 0), 0) / cz.length / 100;
+    const czBreadth = Math.round((cz.filter((r) => (r.snapshot?.change1dPct ?? 0) > 0).length / cz.length) * 100);
+    lines.push({
+      kind: 'market',
+      text: `Český trh (průměr ${cz.length} titulů, bez indexu PX – ten Yahoo neposkytuje): ` +
+        `${signedPct(avg)}, ${czBreadth} % titulů roste.`,
     });
   }
 
@@ -74,7 +98,7 @@ export function buildBriefing({ results, summary, generatedAt, benchmarkSymbol }
     });
   }
 
-  const news = dedupeNews(ok);
+  const news = dedupeNews(ok, czechNews);
   if (news.length) {
     const pos = news.filter((h) => h.label === 'positive').length;
     const neg = news.filter((h) => h.label === 'negative').length;

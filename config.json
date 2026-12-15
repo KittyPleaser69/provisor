@@ -14,6 +14,18 @@
     "halfLifeDays": 2.0,
     "generalFeedSymbols": ["SPY"]
   },
+  "czechNews": {
+    "enabled": true,
+    "maxAgeDays": 14,
+    "ttlMinutes": 30,
+    "feeds": [
+      { "name": "Ekonomický deník", "url": "https://ekonomickydenik.cz/feed/" },
+      { "name": "E15", "url": "https://www.e15.cz/rss" },
+      { "name": "iRozhlas – ekonomika", "url": "https://www.irozhlas.cz/rss/irozhlas/ekonomika" },
+      { "name": "CzechCrunch", "url": "https://cc.cz/feed/" },
+      { "name": "Seznam Zprávy – byznys", "url": "https://www.seznamzpravy.cz/rss/byznys" }
+    ]
+  },
   "risk": {
     "dropThreshold": 0.02,
     "lookbackDays": 750,

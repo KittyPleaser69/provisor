@@ -5,7 +5,7 @@ import { loadConfig, loadUniverse, scan, saveScan, DISCLAIMER } from './predict.
 import { getChart } from './data/yahoo.js';
 import { buildFeatureRows, FEATURE_NAMES } from './features/technical.js';
 import { walkForward } from './model/backtest.js';
-import { isUsMarketOpen, nextOpenDescription } from './util/market.js';
+import { isAnyMarketOpen, nextOpenDescription, nextPragueOpenDescription } from './util/market.js';
 import { num, pct, dateCs, timeAgoCs } from './analysis/czech.js';
 
 const args = process.argv.slice(2);
@@ -32,7 +32,7 @@ function printBriefing(result) {
   }
   console.log('\n  ' + '-'.repeat(100));
   console.log(
-    `  Titulů: ${summary.analyzed}/${summary.symbols} (${summary.stocks} akcií, ${summary.funds} fondů)   ` +
+    `  Titulů: ${summary.analyzed}/${summary.symbols} (${summary.stocks} akcií, ${summary.funds} fondů, z toho ${summary.czech ?? 0} českých)   ` +
       `Býčí: ${summary.bullish}   Medvědí: ${summary.bearish}   ` +
       `Ø jistota: ${pct(summary.averageConfidence)}   Ø přesnost: ${pct(summary.averageBacktestAccuracy)}   ` +
       `Ø převaha: ${pct(summary.averageBacktestEdge)}`,
@@ -52,7 +52,7 @@ function printSide(list, title, side) {
   list.forEach((c, i) => {
     const color = side === 'long' ? '+' : '-';
     console.log(
-      `  ${pad(i + 1, 3)}${pad(c.symbol, 8)}${pad(trunc(c.sector ?? '', 20), 20)}${padL(num(c.price, 2), 10)}` +
+      `  ${pad(i + 1, 3)}${pad(c.symbol, 8)}${pad(trunc((c.market === 'cz' ? 'CZ · ' : '') + (c.sector ?? ''), 20), 20)}${padL(num(c.price, 2), 10)}` +
         `${padL(pct(c.probability, 1), 9)}${padL(c.score, 7)}${padL(c.tier, 4)}  ${color} ${trunc(c.why[0] ?? '', 52)}`,
     );
   });
@@ -113,9 +113,11 @@ async function runBacktest() {
 }
 
 async function runScanIfOpen() {
-  if (!isUsMarketOpen()) {
+  if (!isAnyMarketOpen()) {
     const now = new Date().toISOString();
-    console.log(`[${now}] trh je zavřený – přeskakuji (otevírá ${nextOpenDescription()})`);
+    console.log(
+      `[${now}] trhy uzavřeny – přeskakuji (New York otevírá ${nextOpenDescription()}, Praha ${nextPragueOpenDescription()})`,
+    );
     return;
   }
   await runScan();

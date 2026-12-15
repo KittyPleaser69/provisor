@@ -113,5 +113,18 @@
     { "symbol": "XLV", "sector": "Zdravotnictví" },
     { "symbol": "XLY", "sector": "Cyklická spotřeba" },
     { "symbol": "SMH", "sector": "Polovodiče" }
-  ]
+  ],
+  "czechStocks": [
+    { "symbol": "CEZ.PR", "sector": "Utility / energetika", "aliases": ["ČEZ", "CEZ"] },
+    { "symbol": "KOMB.PR", "sector": "Finance / bankovnictví", "aliases": ["Komerční banka", "Komercni banka", "KB"] },
+    { "symbol": "MONET.PR", "sector": "Finance / bankovnictví", "aliases": ["Moneta", "Moneta Money Bank"] },
+    { "symbol": "ERBAG.PR", "sector": "Finance / bankovnictví", "aliases": ["Erste", "Erste Group", "Česká spořitelna", "Ceska sporitelna"] },
+    { "symbol": "VIG.PR", "sector": "Finance / pojišťovnictví", "aliases": ["Vienna Insurance", "VIG", "Kooperativa"] },
+    { "symbol": "TABAK.PR", "sector": "Základní spotřeba / tabák", "aliases": ["Philip Morris", "Tabák", "Tabak"] },
+    { "symbol": "KOFOL.PR", "sector": "Základní spotřeba / nápoje", "aliases": ["Kofola"] },
+    { "symbol": "COLT.PR", "sector": "Průmysl / zbraně", "aliases": ["Colt CZ", "Colt", "Česká zbrojovka", "Ceska zbrojovka"] },
+    { "symbol": "PINK.PR", "sector": "Cyklická spotřeba / e-commerce", "aliases": ["Pilulka"] },
+    { "symbol": "PEN.PR", "sector": "Energie / solární", "aliases": ["Photon Energy", "Photon"] }
+  ],
+  "czechFunds": []
 }

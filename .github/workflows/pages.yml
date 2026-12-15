@@ -35,7 +35,7 @@ jobs:
           node-version: '22'
 
       - name: Testy
-        run: node --test tests/
+        run: node --test
 
       - name: Sken trhu
         run: node src/cli.js scan

@@ -15,7 +15,7 @@ try {
   process.exit(1);
 }
 
-const ids = ['stats', 'tbody', 'stamp', 'refresh', 'banners', 'foot', 'briefing', 'list-buy', 'list-short', 'news', 'detail', 'progress'];
+const ids = ['stats', 'tbody', 'stamp', 'refresh', 'banners', 'foot', 'briefing', 'list-buy', 'list-short', 'news', 'detail', 'progress', 'marketfilter'];
 const missing = ids.filter((id) => !html.includes(`id="${id}"`));
 if (missing.length) {
   console.error('chybí DOM id:', missing.join(', '));

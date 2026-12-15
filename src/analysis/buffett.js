@@ -83,7 +83,7 @@ function verdictCs(items) {
   return parts.join(' ');
 }
 
-function stockProfile({ fundamentals: f, bars }) {
+function stockProfile({ fundamentals: f, bars, currency = 'USD' }) {
   const longCagr = cagr(bars, 5);
   const de = f.debtToEquity;
   const pe = f.trailingPE;
@@ -96,7 +96,7 @@ function stockProfile({ fundamentals: f, bars }) {
     item('debt', 'Zadlužení (D/E)', de === null ? '–' : `${num(de, 2)}×`, '≤ 0,50', de === null ? null : de <= 0.5, 10),
     item('earn', 'Růst zisku (meziročně)', pct(f.earningsGrowth), '> 0 %', f.earningsGrowth === null ? null : f.earningsGrowth > 0, 10),
     item('rev', 'Růst tržeb (meziročně)', pct(f.revenueGrowth), '> 0 %', f.revenueGrowth === null ? null : f.revenueGrowth > 0, 8),
-    item('fcf', 'Volný peněžní tok', bigMoney(f.freeCashflow), '> 0', f.freeCashflow === null ? null : f.freeCashflow > 0, 10),
+    item('fcf', 'Volný peněžní tok', bigMoney(f.freeCashflow, currency), '> 0', f.freeCashflow === null ? null : f.freeCashflow > 0, 10),
     item('pe', 'P/E (klouzavé)', num(pe, 1), '≤ 25', pe === null || pe <= 0 ? null : pe <= 25, 10),
     item('pb', 'P/B', num(pb, 2), '≤ 5', pb === null || pb <= 0 ? null : pb <= 5, 6),
     item('beta', 'Beta (stabilita)', num(f.beta, 2), '≤ 1,20', f.beta === null ? null : f.beta <= 1.2, 6),
@@ -163,7 +163,7 @@ function fundProfile({ bars }) {
   };
 }
 
-export function buffettProfile({ type, fundamentals, bars }) {
+export function buffettProfile({ type, fundamentals, bars, currency = 'USD' }) {
   if (type === 'fund') return fundProfile({ bars });
   if (!fundamentals || !fundamentals.available) {
     return {
@@ -177,5 +177,5 @@ export function buffettProfile({ type, fundamentals, bars }) {
       note: '',
     };
   }
-  return stockProfile({ fundamentals, bars });
+  return stockProfile({ fundamentals, bars, currency });
 }

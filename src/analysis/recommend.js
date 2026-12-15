@@ -42,6 +42,7 @@ function toCandidate(r) {
   return {
     symbol: r.symbol,
     type: r.type,
+    market: r.market ?? 'us',
     name: r.name,
     sector: r.sector ?? null,
     price: r.price,

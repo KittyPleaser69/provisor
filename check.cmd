@@ -3,7 +3,7 @@ REM Full self-check: unit tests, dashboard sanity, pipeline integrity on live da
 cd /d "%~dp0"
 echo.
 echo == unit tests ==
-node --test tests\
+node --test
 if errorlevel 1 goto :fail
 echo.
 echo == dashboard ==
