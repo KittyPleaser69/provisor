@@ -35,7 +35,27 @@ jobs:
           node-version: '22'
 
       - name: Testy
-        run: node --test
+        shell: bash
+        run: |
+          set +e
+          node --test > test-output.txt 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            echo "---- selhani testu ----"
+            grep -nE "not ok|AssertionError|Error:|expected|actual|operator|✖" test-output.txt | head -30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            tail -80 test-output.txt
+          fi
+          exit $status
+
+      - name: Ulozit vystup testu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: test-output.txt
+          if-no-files-found: ignore
 
       - name: Sken trhu
         run: node src/cli.js scan
